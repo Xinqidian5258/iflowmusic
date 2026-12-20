@@ -1,0 +1,61 @@
+name: Build iFlowMusic (unsigned IPA for iDroid)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer || true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Show available schemes
+        run: xcodebuild -list -project iFlowMusic.xcodeproj
+
+      - name: Build (signed with ad-hoc, encryption OFF)
+        run: |
+          xcodebuild \
+            -project iFlowMusic.xcodeproj \
+            -scheme iFlowMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -name "iFlowMusic.app" -type d | head -1)
+          echo "APP=$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry iFlowMusic-unsigned.ipa Payload
+          ls -lh iFlowMusic-unsigned.ipa
+
+      - name: Verify no encryption (LC_ENCRYPTION_INFO)
+        run: |
+          APP="Payload/iFlowMusic.app/iFlowMusic"
+          echo "=== otool 加密信息（cryptid 应为 0）==="
+          otool -l "$APP" | grep -A5 LC_ENCRYPTION_INFO || echo "无加密段（未签名构建正常）"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: iFlowMusic-unsigned-ipa
+          path: iFlowMusic-unsigned.ipa
+          retention-days: 30
