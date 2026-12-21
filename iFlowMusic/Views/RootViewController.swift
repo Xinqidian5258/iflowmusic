@@ -2,6 +2,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// 主界面：顶部工具栏 + Cover Flow 封面流 + 底部播放控制条
+/// 说明：iDroid 兼容层对 Auto Layout 支持不完整，全部采用手动 frame 布局以最大化兼容性。
 final class RootViewController: UIViewController {
 
     private lazy var collectionView: UICollectionView = {
@@ -13,7 +14,6 @@ final class RootViewController: UIViewController {
         cv.register(CoverCell.self, forCellWithReuseIdentifier: CoverCell.reuseId)
         cv.dataSource = self
         cv.delegate = self
-        cv.translatesAutoresizingMaskIntoConstraints = false
         return cv
     }()
 
@@ -22,7 +22,6 @@ final class RootViewController: UIViewController {
         l.text = "iFlow Music"
         l.font = .systemFont(ofSize: 26, weight: .heavy)
         l.textColor = .white
-        l.translatesAutoresizingMaskIntoConstraints = false
         return l
     }()
 
@@ -31,7 +30,6 @@ final class RootViewController: UIViewController {
         l.text = "横向滑动，翻阅你的专辑"
         l.font = .systemFont(ofSize: 13, weight: .medium)
         l.textColor = UIColor.white.withAlphaComponent(0.75)
-        l.translatesAutoresizingMaskIntoConstraints = false
         return l
     }()
 
@@ -44,7 +42,6 @@ final class RootViewController: UIViewController {
         config.baseForegroundColor = .white
         let b = UIButton(configuration: config)
         b.addTarget(self, action: #selector(importMusic), for: .touchUpInside)
-        b.translatesAutoresizingMaskIntoConstraints = false
         return b
     }()
 
@@ -55,21 +52,25 @@ final class RootViewController: UIViewController {
         l.textColor = UIColor.white.withAlphaComponent(0.85)
         l.numberOfLines = 0
         l.textAlignment = .center
-        l.translatesAutoresizingMaskIntoConstraints = false
         l.isHidden = true
         return l
     }()
 
-    // 播放条
     private let miniPlayer = MiniPlayerView()
 
     private var songs: [Song] { MusicLibrary.shared.songs }
     private var currentCenterIndex: Int = 0
+    private var gradientLayer: CAGradientLayer?
 
     override func viewDidLoad() {
         super.viewDidLoad()
         setupGradient()
-        setupLayout()
+        view.addSubview(collectionView)
+        view.addSubview(emptyLabel)
+        view.addSubview(titleLabel)
+        view.addSubview(subtitleLabel)
+        view.addSubview(importButton)
+        view.addSubview(miniPlayer)
         bindPlayer()
         collectionView.reloadData()
         updateEmptyState()
@@ -77,59 +78,60 @@ final class RootViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // 首次布局后居中第一张
-        if currentCenterIndex == 0, songs.count > 0, collectionView.contentOffset.x == 0 {
-            let layout = collectionView.collectionViewLayout as! CoverFlowLayout
-            let inset = (collectionView.bounds.width - layout.coverWidth) / 2
-            collectionView.contentInset = UIEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
-        }
+        layoutFrames()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // iDroid 上 viewDidLayoutSubviews 有时不触发，这里强制补一次布局
+        layoutFrames()
+        view.layoutIfNeeded()
     }
 
     private func setupGradient() {
         let gradient = CAGradientLayer()
-        gradient.frame = view.bounds
         gradient.colors = [
             UIColor(red: 0.09, green: 0.09, blue: 0.16, alpha: 1).cgColor,
             UIColor(red: 0.16, green: 0.11, blue: 0.28, alpha: 1).cgColor,
             UIColor(red: 0.05, green: 0.10, blue: 0.18, alpha: 1).cgColor
         ]
         gradient.locations = [0, 0.5, 1]
+        gradient.frame = view.bounds
         view.layer.insertSublayer(gradient, at: 0)
+        gradientLayer = gradient
     }
 
-    private func setupLayout() {
-        let header = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
-        header.axis = .vertical
-        header.spacing = 4
-        header.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(header)
-        view.addSubview(importButton)
-        view.addSubview(collectionView)
-        view.addSubview(emptyLabel)
-        view.addSubview(miniPlayer)
+    /// 纯 frame 布局：不依赖 Auto Layout，兼容 iDroid。
+    private func layoutFrames() {
+        let w = view.bounds.width
+        let h = view.bounds.height
+        let topSafe = view.safeAreaInsets.top
+        let bottomSafe = view.safeAreaInsets.bottom
+        gradientLayer?.frame = view.bounds
 
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
-            header.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+        let headerTop = topSafe > 0 ? topSafe + 10 : 44
+        titleLabel.frame = CGRect(x: 20, y: headerTop, width: max(w - 170, 120), height: 34)
+        subtitleLabel.frame = CGRect(x: 20, y: titleLabel.frame.maxY + 2, width: max(w - 170, 120), height: 20)
+        importButton.frame = CGRect(x: w - 138, y: headerTop + 4, width: 118, height: 40)
 
-            importButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
-            importButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+        let playerH: CGFloat = 92
+        let playerY = h - bottomSafe - playerH - 12
+        miniPlayer.frame = CGRect(x: 16, y: playerY, width: w - 32, height: playerH)
 
-            collectionView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 24),
-            collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: miniPlayer.topAnchor, constant: -12),
+        let colTop = subtitleLabel.frame.maxY + 16
+        let colH = max(playerY - 12 - colTop, 60)
+        collectionView.frame = CGRect(x: 0, y: colTop, width: w, height: colH)
 
-            emptyLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            emptyLabel.centerYAnchor.constraint(equalTo: collectionView.centerYAnchor),
-            emptyLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
-            emptyLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -40),
+        emptyLabel.frame = CGRect(x: 40, y: colTop + colH / 2 - 90, width: w - 80, height: 180)
 
-            miniPlayer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            miniPlayer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            miniPlayer.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
-            miniPlayer.heightAnchor.constraint(equalToConstant: 92)
-        ])
+        // 封面流左右留白，让第一张居中
+        if songs.count > 0 {
+            let layout = collectionView.collectionViewLayout as! CoverFlowLayout
+            let inset = (w - layout.coverWidth) / 2
+            if abs(collectionView.contentInset.left - inset) > 1 {
+                collectionView.contentInset = UIEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
+            }
+        }
     }
 
     private func updateEmptyState() {
@@ -170,7 +172,6 @@ extension RootViewController: UICollectionViewDataSource, UICollectionViewDelega
     }
 
     func collectionView(_ cv: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        // 点中间卡片直接播放；点侧边卡片先滚动到中间
         if indexPath.item == currentCenterIndex {
             PlayerManager.shared.setQueue(songs, startAt: indexPath.item)
         } else {
@@ -183,7 +184,7 @@ extension RootViewController: UICollectionViewDataSource, UICollectionViewDelega
         let layout = collectionView.collectionViewLayout as! CoverFlowLayout
         let step = layout.coverWidth + layout.coverSpacing
         let idx = Int(round((centerX - layout.coverWidth / 2) / step))
-        let clamped = min(max(idx, 0), songs.count - 1)
+        let clamped = min(max(idx, 0), max(songs.count - 1, 0))
         if clamped != currentCenterIndex {
             currentCenterIndex = clamped
         }
@@ -196,6 +197,9 @@ extension RootViewController: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         let count = MusicLibrary.shared.importFiles(urls)
         collectionView.reloadData()
+        collectionView.contentInset = .zero
+        currentCenterIndex = 0
+        view.setNeedsLayout()
         updateEmptyState()
         let alert = UIAlertController(
             title: "导入完成",

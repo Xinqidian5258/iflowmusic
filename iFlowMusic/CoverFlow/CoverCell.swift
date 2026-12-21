@@ -1,6 +1,7 @@
 import UIKit
 
 /// Cover Flow 中的单张封面卡片
+/// 说明：iDroid 兼容层对 Auto Layout 支持不完整，全部采用手动 frame 布局。
 final class CoverCell: UICollectionViewCell {
 
     static let reuseId = "CoverCell"
@@ -9,7 +10,6 @@ final class CoverCell: UICollectionViewCell {
         let iv = UIImageView()
         iv.contentMode = .scaleAspectFill
         iv.clipsToBounds = true
-        iv.translatesAutoresizingMaskIntoConstraints = false
         return iv
     }()
 
@@ -19,7 +19,6 @@ final class CoverCell: UICollectionViewCell {
         l.textAlignment = .center
         l.numberOfLines = 1
         l.textColor = .label
-        l.translatesAutoresizingMaskIntoConstraints = false
         return l
     }()
 
@@ -29,7 +28,6 @@ final class CoverCell: UICollectionViewCell {
         l.textAlignment = .center
         l.numberOfLines = 1
         l.textColor = .secondaryLabel
-        l.translatesAutoresizingMaskIntoConstraints = false
         return l
     }()
 
@@ -44,32 +42,23 @@ final class CoverCell: UICollectionViewCell {
     }
 
     private func setup() {
-        // 封面容器（圆角 + 阴影）
         contentView.addSubview(imageView)
-        NSLayoutConstraint.activate([
-            imageView.topAnchor.constraint(equalTo: contentView.topAnchor),
-            imageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            imageView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -40)
-        ])
-        imageView.layer.cornerRadius = 10
-        imageView.layer.masksToBounds = true
-
         contentView.addSubview(titleLabel)
         contentView.addSubview(artistLabel)
-        NSLayoutConstraint.activate([
-            titleLabel.topAnchor.constraint(equalTo: imageView.bottomAnchor, constant: 4),
-            titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            artistLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
-            artistLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            artistLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
-        ])
+        imageView.layer.cornerRadius = 10
+        imageView.layer.masksToBounds = true
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // 高亮中间卡片
+        let w = contentView.bounds.width
+        let h = contentView.bounds.height
+        let textH: CGFloat = 34
+        let imgH = max(h - textH, 0)
+        imageView.frame = CGRect(x: 0, y: 0, width: w, height: imgH)
+        titleLabel.frame = CGRect(x: 4, y: imgH + 2, width: w - 8, height: 18)
+        artistLabel.frame = CGRect(x: 4, y: imgH + 19, width: w - 8, height: 15)
+
         let isCenter = alpha > 0.95
         contentView.layer.shadowColor = UIColor.black.cgColor
         contentView.layer.shadowOpacity = isCenter ? 0.35 : 0.15
@@ -92,7 +81,6 @@ final class CoverCell: UICollectionViewCell {
         let size = CGSize(width: 360, height: 480)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { ctx in
-            // 渐变背景
             let colors = [
                 UIColor(red: 0.36, green: 0.33, blue: 0.91, alpha: 1).cgColor,
                 UIColor(red: 0.55, green: 0.30, blue: 0.82, alpha: 1).cgColor,
@@ -100,7 +88,6 @@ final class CoverCell: UICollectionViewCell {
             ]
             let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.5, 1])!
             ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
-            // 首字母
             let initial = String(title.prefix(1)).uppercased()
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .center

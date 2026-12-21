@@ -1,6 +1,7 @@
 import UIKit
 
 /// 底部播放控制条：封面 + 歌名 + 进度 + 播放控制
+/// 说明：iDroid 兼容层对 Auto Layout 支持不完整，全部采用手动 frame 布局。
 final class MiniPlayerView: UIView {
 
     private let coverView: UIImageView = {
@@ -11,7 +12,6 @@ final class MiniPlayerView: UIView {
         iv.image = UIImage(systemName: "music.note")
         iv.tintColor = .white
         iv.backgroundColor = UIColor.white.withAlphaComponent(0.15)
-        iv.translatesAutoresizingMaskIntoConstraints = false
         return iv
     }()
 
@@ -20,7 +20,6 @@ final class MiniPlayerView: UIView {
         l.text = "未播放"
         l.font = .systemFont(ofSize: 14, weight: .semibold)
         l.textColor = .white
-        l.translatesAutoresizingMaskIntoConstraints = false
         return l
     }()
 
@@ -29,7 +28,6 @@ final class MiniPlayerView: UIView {
         l.text = "0:00 / 0:00"
         l.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         l.textColor = UIColor.white.withAlphaComponent(0.7)
-        l.translatesAutoresizingMaskIntoConstraints = false
         return l
     }()
 
@@ -44,7 +42,6 @@ final class MiniPlayerView: UIView {
         s.maximumValue = 1
         s.value = 0
         s.tintColor = UIColor(red: 0.55, green: 0.45, blue: 1.0, alpha: 1)
-        s.translatesAutoresizingMaskIntoConstraints = false
         return s
     }()
 
@@ -52,6 +49,7 @@ final class MiniPlayerView: UIView {
     private var currentSong: Song?
     private var currentPlayIcon = "play.fill"
     private var currentRepeatIcon = "repeat"
+    private var blurView: UIVisualEffectView?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -68,60 +66,57 @@ final class MiniPlayerView: UIView {
         b.setImage(UIImage(systemName: systemName), for: .normal)
         b.tintColor = .white
         b.addTarget(self, action: action, for: .touchUpInside)
-        b.translatesAutoresizingMaskIntoConstraints = false
         return b
     }
 
     private func setup() {
         backgroundColor = UIColor.white.withAlphaComponent(0.10)
         layer.cornerRadius = 16
-        // 毛玻璃
         let blur = UIBlurEffect(style: .dark)
-        let blurView = UIVisualEffectView(effect: blur)
-        blurView.frame = bounds
-        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        blurView.layer.cornerRadius = 16
-        blurView.clipsToBounds = true
-        insertSubview(blurView, at: 0)
+        let bv = UIVisualEffectView(effect: blur)
+        bv.layer.cornerRadius = 16
+        bv.clipsToBounds = true
+        insertSubview(bv, at: 0)
+        blurView = bv
 
         addSubview(coverView)
         addSubview(titleLabel)
         addSubview(timeLabel)
         addSubview(progressSlider)
-        let controls = UIStackView(arrangedSubviews: [prevButton, playButton, nextButton, repeatButton])
-        controls.axis = .horizontal
-        controls.spacing = 18
-        controls.alignment = .center
-        controls.distribution = .equalCentering
-        controls.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(controls)
-
-        NSLayoutConstraint.activate([
-            coverView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            coverView.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            coverView.widthAnchor.constraint(equalToConstant: 46),
-            coverView.heightAnchor.constraint(equalToConstant: 46),
-
-            titleLabel.leadingAnchor.constraint(equalTo: coverView.trailingAnchor, constant: 12),
-            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            titleLabel.trailingAnchor.constraint(equalTo: repeatButton.leadingAnchor, constant: -8),
-
-            timeLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            timeLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
-
-            progressSlider.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            progressSlider.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            progressSlider.topAnchor.constraint(equalTo: coverView.bottomAnchor, constant: 8),
-
-            controls.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            controls.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
-            playButton.widthAnchor.constraint(equalToConstant: 34),
-            playButton.heightAnchor.constraint(equalToConstant: 34)
-        ])
+        addSubview(prevButton)
+        addSubview(playButton)
+        addSubview(nextButton)
+        addSubview(repeatButton)
 
         progressSlider.addTarget(self, action: #selector(sliderDown), for: .touchDown)
         progressSlider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
         progressSlider.addTarget(self, action: #selector(sliderUp), for: [.touchUpInside, .touchUpOutside])
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = bounds.width
+        let h = bounds.height
+        blurView?.frame = bounds
+
+        let coverSize: CGFloat = 46
+        coverView.frame = CGRect(x: 12, y: 10, width: coverSize, height: coverSize)
+
+        let controlsW: CGFloat = 150
+        let textW = max(w - coverSize - 24 - 12 - controlsW, 60)
+        titleLabel.frame = CGRect(x: 12 + coverSize + 12, y: 10, width: textW, height: 22)
+        timeLabel.frame = CGRect(x: titleLabel.frame.minX, y: 34, width: textW, height: 18)
+
+        let btnY = 16
+        let btnSize: CGFloat = 30
+        let gap: CGFloat = 36
+        let baseX = w - 12 - controlsW
+        prevButton.frame = CGRect(x: baseX, y: btnY + 2, width: btnSize, height: btnSize)
+        playButton.frame = CGRect(x: baseX + gap, y: btnY, width: btnSize + 4, height: btnSize + 4)
+        nextButton.frame = CGRect(x: baseX + gap * 2, y: btnY + 2, width: btnSize, height: btnSize)
+        repeatButton.frame = CGRect(x: baseX + gap * 3, y: btnY + 3, width: btnSize - 4, height: btnSize - 4)
+
+        progressSlider.frame = CGRect(x: 14, y: h - 24, width: w - 28, height: 20)
     }
 
     func setSong(_ song: Song?) {
