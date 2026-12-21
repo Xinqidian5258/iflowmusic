@@ -7,13 +7,16 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer || true
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          ls /Applications | grep -i xcode || true
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -21,10 +24,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
-      - name: Show available schemes
-        run: xcodebuild -list -project iFlowMusic.xcodeproj
-
-      - name: Build (signed with ad-hoc, encryption OFF)
+      - name: Build (unsigned, encryption OFF)
         run: |
           xcodebuild \
             -project iFlowMusic.xcodeproj \
@@ -36,22 +36,17 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             IPHONEOS_DEPLOYMENT_TARGET=15.0 \
-            build
+            build 2>&1 | tail -80
 
       - name: Package unsigned IPA
         run: |
           APP=$(find build/Build/Products/Release-iphoneos -name "iFlowMusic.app" -type d | head -1)
           echo "APP=$APP"
+          test -n "$APP" || { echo "BUILD FAILED: no .app"; exit 1; }
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qry iFlowMusic-unsigned.ipa Payload
           ls -lh iFlowMusic-unsigned.ipa
-
-      - name: Verify no encryption (LC_ENCRYPTION_INFO)
-        run: |
-          APP="Payload/iFlowMusic.app/iFlowMusic"
-          echo "=== otool 加密信息（cryptid 应为 0）==="
-          otool -l "$APP" | grep -A5 LC_ENCRYPTION_INFO || echo "无加密段（未签名构建正常）"
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
