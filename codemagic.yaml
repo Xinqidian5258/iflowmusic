@@ -1,0 +1,38 @@
+# 备选构建通道：Codemagic（用于 GitHub Actions macOS runner 不可用时）
+# 用法：在 codemagic.io 用 GitHub 登录 -> 选中 Xinqidian5258/iflowmusic 仓库
+#       -> 该配置会被自动识别 -> 选择 ios-unsigned-ipa 工作流 -> Start build
+workflows:
+  ios-unsigned-ipa:
+    name: Build unsigned IPA for iDroid
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: xcodegen generate --spec project.yml
+      - name: Build unsigned (encryption OFF)
+        script: |
+          xcodebuild \
+            -project iFlowMusic.xcodeproj \
+            -scheme iFlowMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            build
+      - name: Package unsigned IPA
+        script: |
+          APP=$(find build/Build/Products/Release-iphoneos -name "iFlowMusic.app" -type d | head -1)
+          echo "APP=$APP"
+          test -n "$APP" || { echo "BUILD FAILED: no .app"; exit 1; }
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry iFlowMusic-unsigned.ipa Payload
+          ls -lh iFlowMusic-unsigned.ipa
+    artifacts:
+      - iFlowMusic-unsigned.ipa
