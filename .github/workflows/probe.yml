@@ -1,0 +1,10 @@
+name: Probe macOS
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - name: Echo
+        run: echo "MACOS_RUNNER_OK $(date)"
+      - name: Xcode
+        run: xcodebuild -version
